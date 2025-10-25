@@ -1,13 +1,9 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import * as dat from 'lil-gui'
 
 /**
  * Base
  */
-// Debug
-const gui = new dat.GUI()
-
 // Canvas
 const canvas = document.querySelector('canvas.webgl')
 
@@ -21,43 +17,26 @@ const parameters = {}
 parameters.count = 50000
 parameters.size = 0.01
 parameters.radius = 5
-parameters.branches = 3
-parameters.spin = 1
+parameters.innerRadius = 2
 parameters.randomness = 0.2
 parameters.randomnessPower = 3
-parameters.insideColor = '#ff6030'
-parameters.outsideColor = '#1b3984'
-
-// Second galaxy parameters
-parameters.secondGalaxyOffset = 8
-parameters.secondGalaxyRadius = 4
-parameters.secondGalaxyBranches = 2
-parameters.secondGalaxySpin = -0.8
-parameters.secondGalaxyInsideColor = '#6030ff'
-parameters.secondGalaxyOutsideColor = '#1b3984'
+parameters.insideColor = '#ff8c00'  // Light orange
+parameters.outsideColor = '#ff4500' // Dark orange
 
 let geometry = null
 let material = null
 let points = null
-let secondGeometry = null
-let secondMaterial = null
-let secondPoints = null
 
 const generateGalaxy = () => {
-    // Destroy old galaxies
+    // Destroy old galaxy
     if(points !== null) {
         geometry.dispose()
         material.dispose()
         scene.remove(points)
     }
-    if(secondPoints !== null) {
-        secondGeometry.dispose()
-        secondMaterial.dispose()
-        scene.remove(secondPoints)
-    }
 
     /**
-     * First Galaxy Geometry
+     * Ring Galaxy Geometry
      */
     geometry = new THREE.BufferGeometry()
     const positions = new Float32Array(parameters.count * 3)
@@ -68,24 +47,31 @@ const generateGalaxy = () => {
 
     for(let i = 0; i < parameters.count; i++) {
         const i3 = i * 3
-        const radius = Math.random() * parameters.radius
-        const spinAngle = radius * parameters.spin
-        const branchAngle = (i % parameters.branches) / parameters.branches * Math.PI * 2
-
-        const randomX = Math.pow(Math.random(), parameters.randomnessPower) * 
-            (Math.random() < 0.5 ? 1 : -1) * parameters.randomness * radius
+        
+        // Generate radius between innerRadius and radius for ring shape
+        const randomRadius = Math.random() * (parameters.radius - parameters.innerRadius) + parameters.innerRadius
+        
+        // Random angle for circular distribution
+        const angle = Math.random() * Math.PI * 2
+        
+        // Random height variation for 3D effect
         const randomY = Math.pow(Math.random(), parameters.randomnessPower) * 
-            (Math.random() < 0.5 ? 1 : -1) * parameters.randomness * radius
+            (Math.random() < 0.5 ? 1 : -1) * parameters.randomness * randomRadius
+
+        // Add randomness to position
+        const randomX = Math.pow(Math.random(), parameters.randomnessPower) * 
+            (Math.random() < 0.5 ? 1 : -1) * parameters.randomness * randomRadius
         const randomZ = Math.pow(Math.random(), parameters.randomnessPower) * 
-            (Math.random() < 0.5 ? 1 : -1) * parameters.randomness * radius
+            (Math.random() < 0.5 ? 1 : -1) * parameters.randomness * randomRadius
 
-        positions[i3] = Math.cos(branchAngle + spinAngle) * radius + randomX
+        // Position particles in ring shape
+        positions[i3] = Math.cos(angle) * randomRadius + randomX
         positions[i3 + 1] = randomY
-        positions[i3 + 2] = Math.sin(branchAngle + spinAngle) * radius + randomZ
+        positions[i3 + 2] = Math.sin(angle) * randomRadius + randomZ
 
-        // Color mixing
+        // Color mixing based on distance from center
         const mixedColor = colorInside.clone()
-        mixedColor.lerp(colorOutside, radius / parameters.radius)
+        mixedColor.lerp(colorOutside, (randomRadius - parameters.innerRadius) / (parameters.radius - parameters.innerRadius))
 
         colors[i3] = mixedColor.r
         colors[i3 + 1] = mixedColor.g
@@ -96,57 +82,9 @@ const generateGalaxy = () => {
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
 
     /**
-     * Second Galaxy Geometry
-     */
-    secondGeometry = new THREE.BufferGeometry()
-    const secondPositions = new Float32Array(parameters.count * 3)
-    const secondColors = new Float32Array(parameters.count * 3)
-
-    const secondColorInside = new THREE.Color(parameters.secondGalaxyInsideColor)
-    const secondColorOutside = new THREE.Color(parameters.secondGalaxyOutsideColor)
-
-    for(let i = 0; i < parameters.count; i++) {
-        const i3 = i * 3
-        const radius = Math.random() * parameters.secondGalaxyRadius
-        const spinAngle = radius * parameters.secondGalaxySpin
-        const branchAngle = (i % parameters.secondGalaxyBranches) / parameters.secondGalaxyBranches * Math.PI * 2
-
-        const randomX = Math.pow(Math.random(), parameters.randomnessPower) * 
-            (Math.random() < 0.5 ? 1 : -1) * parameters.randomness * radius
-        const randomY = Math.pow(Math.random(), parameters.randomnessPower) * 
-            (Math.random() < 0.5 ? 1 : -1) * parameters.randomness * radius
-        const randomZ = Math.pow(Math.random(), parameters.randomnessPower) * 
-            (Math.random() < 0.5 ? 1 : -1) * parameters.randomness * radius
-
-        // Position second galaxy with offset
-        secondPositions[i3] = Math.cos(branchAngle + spinAngle) * radius + randomX + parameters.secondGalaxyOffset
-        secondPositions[i3 + 1] = randomY
-        secondPositions[i3 + 2] = Math.sin(branchAngle + spinAngle) * radius + randomZ
-
-        // Color mixing for second galaxy
-        const mixedColor = secondColorInside.clone()
-        mixedColor.lerp(secondColorOutside, radius / parameters.secondGalaxyRadius)
-
-        secondColors[i3] = mixedColor.r
-        secondColors[i3 + 1] = mixedColor.g
-        secondColors[i3 + 2] = mixedColor.b
-    }
-
-    secondGeometry.setAttribute('position', new THREE.BufferAttribute(secondPositions, 3))
-    secondGeometry.setAttribute('color', new THREE.BufferAttribute(secondColors, 3))
-
-    /**
-     * Materials
+     * Material
      */
     material = new THREE.PointsMaterial({
-        size: parameters.size,
-        sizeAttenuation: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        vertexColors: true
-    })
-
-    secondMaterial = new THREE.PointsMaterial({
         size: parameters.size,
         sizeAttenuation: true,
         depthWrite: false,
@@ -159,64 +97,10 @@ const generateGalaxy = () => {
      */
     points = new THREE.Points(geometry, material)
     scene.add(points)
-
-    secondPoints = new THREE.Points(secondGeometry, secondMaterial)
-    scene.add(secondPoints)
 }
 
 generateGalaxy()
 
-// GUI Controls
-gui.add(parameters, 'count')
-    .min(100).max(1000000).step(100)
-    .onFinishChange(generateGalaxy)
-
-gui.add(parameters, 'size')
-    .min(0.001).max(0.1).step(0.001)
-    .onFinishChange(generateGalaxy)
-
-gui.add(parameters, 'radius')
-    .min(0.01).max(20).step(0.01)
-    .onFinishChange(generateGalaxy)
-
-gui.add(parameters, 'branches')
-    .min(2).max(20).step(1)
-    .onFinishChange(generateGalaxy)
-
-gui.add(parameters, 'spin')
-    .min(-5).max(5).step(0.001)
-    .onFinishChange(generateGalaxy)
-
-gui.add(parameters, 'randomness')
-    .min(0).max(2).step(0.001)
-    .onFinishChange(generateGalaxy)
-
-gui.add(parameters, 'randomnessPower')
-    .min(1).max(10).step(0.001)
-    .onFinishChange(generateGalaxy)
-
-gui.addColor(parameters, 'insideColor').onFinishChange(generateGalaxy)
-gui.addColor(parameters, 'outsideColor').onFinishChange(generateGalaxy)
-
-// Second Galaxy Controls
-gui.add(parameters, 'secondGalaxyOffset')
-    .min(0).max(20).step(0.1)
-    .onFinishChange(generateGalaxy)
-
-gui.add(parameters, 'secondGalaxyRadius')
-    .min(0.01).max(15).step(0.01)
-    .onFinishChange(generateGalaxy)
-
-gui.add(parameters, 'secondGalaxyBranches')
-    .min(2).max(20).step(1)
-    .onFinishChange(generateGalaxy)
-
-gui.add(parameters, 'secondGalaxySpin')
-    .min(-5).max(5).step(0.001)
-    .onFinishChange(generateGalaxy)
-
-gui.addColor(parameters, 'secondGalaxyInsideColor').onFinishChange(generateGalaxy)
-gui.addColor(parameters, 'secondGalaxyOutsideColor').onFinishChange(generateGalaxy)
 
 /**
  * Sizes
